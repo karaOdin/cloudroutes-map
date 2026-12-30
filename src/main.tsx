@@ -14,12 +14,20 @@ const queryClient = new QueryClient();
 // a bus coming back online, a line unfocused, the app brought back to the
 // front. Measured on production: /api/lines about 14 times per map open.
 // Once per open is enough; every reader shares that one copy and that one
-// request, and nothing refetches on focus or reconnect.
+// request, and nothing refetches on focus.
+//
+// Reconnecting is the one way back after the retries below give up: a map
+// opened offline must load by itself when the network returns, without the
+// rider reopening it. The default map refetches on reconnect as react-query
+// always did (only once it is older than the five minutes above); lines and
+// stops only if they never loaded at all.
+const neverLoaded = (query: { state: { data: unknown } }) => query.state.data === undefined;
+
 for (const key of [QUERY_KEYS.LINES, QUERY_KEYS.STOPS, QUERY_KEYS.DEFAULT_LOCATION]) {
   queryClient.setQueryDefaults([key], {
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: key === QUERY_KEYS.DEFAULT_LOCATION ? true : neverLoaded,
     // Three retries, 1, 2 and 4 seconds apart, then stop: a bus marker
     // mounting later does not start the cycle over.
     retry: 3,
